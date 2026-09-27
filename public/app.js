@@ -291,13 +291,33 @@ document.addEventListener('DOMContentLoaded', () => {
   // --- Initial Load ---
   fetchProjects().then(() => {
     const searchParams = new URLSearchParams(window.location.search);
-    const qUrl = searchParams.get('url');
+    const qUrl = searchParams.get('url') || searchParams.get('project') || searchParams.get('domain');
+    const autorun = searchParams.get('autorun') === '1' || searchParams.get('scan') === '1';
+
     if (qUrl) {
       targetUrlInput.value = qUrl;
-      const cleanHost = qUrl.replace(/^https?:\/\//i, '').replace(/^www\./i, '').split('/')[0].replace(/[^\w.-]/g, '_');
-      const existing = (allProjects || []).find(p => p.domain === cleanHost || p.domain.replace(/_/g, '.') === cleanHost);
+      const cleanHost = qUrl.replace(/^https?:\/\//i, '').replace(/^www\./i, '').split('/')[0].toLowerCase().replace(/[^\w.-]/g, '_');
+      const existing = (allProjects || []).find(p => {
+        const pDomain = (p.domain || '').toLowerCase();
+        return pDomain === cleanHost ||
+               pDomain.replace(/_/g, '.') === cleanHost.replace(/_/g, '.') ||
+               pDomain.replace(/\./g, '_') === cleanHost ||
+               cleanHost.includes(pDomain) ||
+               pDomain.includes(cleanHost);
+      });
+
       if (existing) {
+        // Project already exists -> open intelligence dashboard immediately to show latest page
         openIntelligenceDashboard(existing.domain);
+        window.history.replaceState({}, '', `${window.location.pathname}?project=${encodeURIComponent(existing.domain)}`);
+      } else if (autorun || searchParams.has('url')) {
+        // Project does not exist yet -> automatically trigger extraction pipeline!
+        window.history.replaceState({}, '', window.location.pathname);
+        if (form && typeof form.requestSubmit === 'function') {
+          form.requestSubmit();
+        } else if (form) {
+          form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+        }
       }
     }
   });
@@ -431,20 +451,35 @@ document.addEventListener('DOMContentLoaded', () => {
       // Refresh projects list after stream finishes
       await fetchProjects();
 
-      // Auto scroll to projects section and highlight the newly scanned card
-      const prjSection = document.querySelector('.projects-section');
-      if (prjSection) {
-        prjSection.scrollIntoView({ behavior: 'smooth' });
+      // Find the newly scanned project from allProjects
+      let matchedProject = null;
+      if (newlyScannedDomain) {
+        matchedProject = (allProjects || []).find(p => {
+          const pDomain = (p.domain || '').toLowerCase();
+          const cleanScan = newlyScannedDomain.toLowerCase();
+          return pDomain === cleanScan ||
+                 pDomain.replace(/_/g, '.') === cleanScan.replace(/_/g, '.') ||
+                 pDomain.replace(/\./g, '_') === cleanScan ||
+                 cleanScan.includes(pDomain) ||
+                 pDomain.includes(cleanScan);
+        });
       }
+      const targetDomain = matchedProject ? matchedProject.domain : (allProjects && allProjects[0] && allProjects[0].domain);
 
+      // Highlight in the projects list if viewed later
       setTimeout(() => {
-        const targetCard = (newlyScannedDomain && document.querySelector(`.project-card[data-domain="${newlyScannedDomain}"]`)) || document.querySelector('.projects-grid .project-card:first-child');
+        const targetCard = (targetDomain && document.querySelector(`.project-card[data-domain="${targetDomain}"]`)) || document.querySelector('.projects-grid .project-card:first-child');
         if (targetCard) {
           targetCard.classList.add('new-scan-highlight');
-          targetCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-          setTimeout(() => targetCard.classList.remove('new-scan-highlight'), 5000);
         }
-      }, 350);
+      }, 200);
+
+      // Show the page with the latest addition by opening the intelligence dashboard!
+      if (targetDomain) {
+        setTimeout(() => {
+          openIntelligenceDashboard(targetDomain);
+        }, 350);
+      }
     } catch (err) {
       terminalLog.textContent += `\n❌ NETWORK ERROR: ${err.message}\n`;
     } finally {

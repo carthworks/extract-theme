@@ -131,30 +131,34 @@
   function startScan() {
     if (scanning) return;
     scanning = true;
-    cancelAnimationFrame(raf);
-    clearTimeout(doneTimer);
 
-    // Update dashboard URL display
-    const url = (urlInput.value || 'stripe.com').replace(/^https?:\/\//, '');
-    if (dbUrlDisplay) dbUrlDisplay.textContent = url;
+    let rawUrl = (urlInput.value || 'stripe.com').trim();
+    if (!rawUrl) rawUrl = 'stripe.com';
 
-    const duration = 2800;
-    const start = performance.now();
-
-    function tick(now) {
-      const t = Math.min(1, (now - start) / duration);
-      const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-      setPhase('scanning', eased);
-      if (t < 1) {
-        raf = requestAnimationFrame(tick);
-      } else {
-        scanning = false;
-        setPhase('done', 1);
-      }
+    // Format clean URL if user typed without scheme
+    if (!rawUrl.startsWith('http://') && !rawUrl.startsWith('https://')) {
+      rawUrl = 'https://' + rawUrl;
     }
 
-    setPhase('scanning', 0);
-    raf = requestAnimationFrame(tick);
+    // Immediate button loading state
+    analyzeBtn.disabled = true;
+    if (analyzeScanIcon) analyzeScanIcon.style.display = 'none';
+    if (analyzeSpinIcon) analyzeSpinIcon.style.display = '';
+    if (analyzeBtnText) analyzeBtnText.textContent = 'Opening Studio…';
+
+    // Show hero progress bar feedback
+    if (heroProgress) heroProgress.classList.add('visible');
+    if (heroProgressFill) heroProgressFill.style.width = '85%';
+    if (heroProgressStage) heroProgressStage.textContent = `› Connecting to Studio Workbench for ${rawUrl.replace(/^https?:\/\//, '')}…`;
+
+    if (scanOverlay) scanOverlay.classList.add('active');
+    if (scanProgressFill) scanProgressFill.style.width = '85%';
+    if (scanProgressPct) scanProgressPct.textContent = 'Redirecting to Studio…';
+
+    // Navigate to studio with target url and autorun flag
+    setTimeout(() => {
+      window.location.href = `/studio?url=${encodeURIComponent(rawUrl)}&autorun=1`;
+    }, 280);
   }
 
   analyzeBtn.addEventListener('click', startScan);

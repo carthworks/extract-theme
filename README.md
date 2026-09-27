@@ -1,12 +1,13 @@
 # 🎨 ExtractDesign Studio — Reverse-Engineer Design Systems & Website Intelligence
 
 > **Reverse-engineer design systems, UI components & website intelligence from any live URL.**
-
 **ExtractDesign Studio** is a comprehensive Python CLI tool and Web UI Workbench that crawls any website, parses its CSS stylesheet architecture using `tinycss2`, normalizes visual tokens, performs multi-dimensional audits (Accessibility, Performance, SEO, Security), and outputs complete, production-ready design systems with interactive style guides.
 
 ![ExtractDesign Studio](https://img.shields.io/badge/Python-3.9+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white)
 ![TailwindCSS](https://img.shields.io/badge/Tailwind_v3_%26_v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-WAL_Mode-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
 
 ![ExtractDesign Studio Web Workbench](docs/assets/homepage.png)
 
@@ -85,10 +86,9 @@ The repository is organized into modular packages for maintainability, plug-and-
 └── [Plug-and-play root shims]: server.py, extract_theme.py, analyzer.py, storage.py, auth.py
 ```
 
-
 ---
 
-## ⚡ Quickstart & Installation
+## ⚡ Quickstart & Local Development
 
 ### 1. Requirements & Setup
 
@@ -129,7 +129,7 @@ python extract_theme.py https://vercel.com -o ./my-vercel-theme
 
 ---
 
-### 3. Launching the Web UI Studio
+### 3. Launching the Web UI Studio Locally
 
 **Windows (One-Click Launch):**
 Double-click `app-run.bat` or run:
@@ -138,7 +138,7 @@ app-run.bat
 ```
 This automatically verifies dependencies, releases port 8000, starts the server, and opens your default browser to `http://localhost:8000`.
 
-**Cross-Platform / CLI:**
+**Cross-Platform (Linux / macOS / Windows Terminal):**
 ```bash
 python server.py
 ```
@@ -148,6 +148,98 @@ Open **`http://localhost:8000`** in your browser to access the **ExtractDesign S
 - Multi-dimensional website intelligence dashboard with 14 in-depth audit tabs
 - Output directory explorer with visual theme swatches and token inspection
 - One-click launch for `style-guide.html`, Next.js component generator, and modal code viewer for `DESIGN.md`, tokens, and CSS variables.
+
+---
+
+## 🗄️ Database Management (`studio.db`)
+
+ExtractDesign Studio uses an embedded SQLite database configured for high concurrency:
+
+* **Automatic Schema Initialization:** On launch, `db.init_db()` automatically provisions tables:
+  * `users` & `tenants` (Multi-tenant workspaces, team members, and role-based permissions)
+  * `plans` & `tenant_quotas` (Tier limits, usage metering, pay-per-scan credits)
+  * `tenant_projects` (Saved extraction projects and metadata)
+* **WAL Mode (Write-Ahead Logging):** Configured with `PRAGMA journal_mode = WAL;` and `PRAGMA synchronous = NORMAL;` to allow simultaneous reads and writes without database lock contention.
+* **Inspecting the Database Visually:**
+  * **In VS Code / IDE:** Install the **SQLite Viewer** extension and open `studio.db` directly.
+  * **Desktop GUI:** Open `studio.db` using [DB Browser for SQLite](https://sqlitebrowser.org/) to view and edit tables.
+* **Backup & Restore:** Because SQLite is a single file, backup is as simple as:
+  ```bash
+  cp studio.db studio_backup.db
+  ```
+
+---
+
+## 🌐 Production & Web Deployment
+
+Deploying ExtractDesign Studio to the cloud with your own custom domain requires persistent storage for `studio.db` and extracted theme files.
+
+### 1. Docker Deployment (Recommended)
+
+Build and run using the included production `Dockerfile`:
+
+```bash
+# Build the container image
+docker build -t extract-theme-studio .
+
+# Run with persistent volume mounts
+docker run -d \
+  --name extract-theme \
+  -p 8000:8000 \
+  -v $(pwd)/downloaded-themes:/app/downloaded-themes \
+  -v $(pwd)/studio.db:/app/studio.db \
+  extract-theme-studio
+```
+
+Alternatively, use **Docker Compose**:
+
+```bash
+docker-compose up -d
+```
+
+---
+
+### 2. Cloud Hosting Options
+
+| Host | Best For | Storage Persistence | Deployment Method |
+|---|---|---|---|
+| **[Render](https://render.com)** | Quickest setup (uses repo's `render.yaml`) | Attach a Persistent Disk | Git push auto-deploy |
+| **[Railway](https://railway.app)** | Simple Docker auto-deploy | Mount a Railway Volume | Git push auto-deploy |
+| **[Hetzner](https://www.hetzner.com) / VPS** | Most cost-effective ($4–$6/mo) | Full native SSD | Docker Compose + Nginx/Caddy |
+
+> [!IMPORTANT]
+> **Avoid standard serverless platforms (like pure Vercel/Netlify lambda) for the database.** 
+> Serverless lambdas have ephemeral, read-only filesystems. If you deploy without persistent storage, user signups and theme extractions will be wiped on restart.
+
+---
+
+### 3. Custom Domain & SSL Setup
+
+1. **Purchase your domain** (Recommended: [Cloudflare Registrar](https://www.cloudflare.com/products/registrar/), [Porkbun](https://porkbun.com), or [Namecheap](https://www.namecheap.com)).
+2. **Add Custom Domain in Hosting Dashboard:**
+   * In Render / Railway / Caddy, add your domain (e.g., `app.yourdomain.com` or `yourdomain.com`).
+3. **Configure DNS Records:**
+   * **CNAME:** Point `app` or `www` to your host target (e.g., `extract-theme.onrender.com`).
+   * **A Record:** Point `@` (root) to the server's public IP address.
+4. **Automatic SSL:** Cloudflare, Render, and Caddy automatically provision free **Let's Encrypt SSL** certificates within minutes of DNS propagation.
+
+---
+
+### 4. Environment Variables Reference
+
+Configure environment variables via `.env` or your hosting dashboard:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `8000` | Port for the HTTP server |
+| `PYTHONUNBUFFERED` | `1` | Stream console output without buffer delay |
+| `SECRET_KEY` | *(auto-generated)* | Session encryption secret |
+| `JWT_SECRET` | *(auto-generated)* | Signing secret for authentication tokens |
+| `S3_ENDPOINT_URL` | *(empty)* | Cloudflare R2 / S3-compatible endpoint |
+| `S3_BUCKET_NAME` | *(empty)* | Object storage bucket name for persistent ZIPs |
+| `S3_ACCESS_KEY_ID` | *(empty)* | Storage API Access Key ID |
+| `S3_SECRET_ACCESS_KEY` | *(empty)* | Storage API Secret Key |
+| `S3_REGION_NAME` | `auto` | Bucket region (e.g., `us-east-1` or `auto` for R2) |
 
 ---
 
@@ -215,7 +307,7 @@ Access the complete configuration suite at `http://localhost:8000/settings` or v
    - **Auto-Print Trigger**: Automatically launch the browser "Save as PDF" dialog when clients open presentation links.
 
 3. **💳 Subscription Plan & Resource Quotas**:
-   - **Active Plan Display**: Real-time status badge, billing cycle, and expiration date countdown (e.g. *Renews on October 18, 2026 · 30 days remaining*).
+   - **Active Plan Display**: Real-time status badge, billing cycle, and expiration date countdown.
    - **Live Resource Meters**: Track Scans Used, Deep Multi-Page Crawls, and Disk/S3 Storage Quota with visual progress bars.
    - **Interactive Plan Switcher**: Instantly switch between Community Free, Pay-Per-Scan, Pro Agency, and Workspace Enterprise tiers.
 
@@ -240,4 +332,3 @@ Access the complete configuration suite at `http://localhost:8000/settings` or v
 ## 🤝 License
 
 Apache-2.0 License. Developed by Karthikeyan T (@carthworks). Built for designers, frontend developers, and AI-driven UI workflows.
-

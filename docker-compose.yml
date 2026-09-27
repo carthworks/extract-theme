@@ -17,8 +17,9 @@ services:
       - S3_BUCKET_NAME=${S3_BUCKET_NAME:-}
       - S3_REGION_NAME=${S3_REGION_NAME:-auto}
     volumes:
-      # Mount local persistent storage for extracted themes if object storage is not used
-      - theme-storage:/app/output
+      # Mount local persistent storage for extracted themes and SQLite database
+      - theme-storage:/app/downloaded-themes
+      - db-storage:/app/studio.db
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')\" || exit 1"]
       interval: 30s
@@ -27,4 +28,6 @@ services:
 
 volumes:
   theme-storage:
+    driver: local
+  db-storage:
     driver: local
